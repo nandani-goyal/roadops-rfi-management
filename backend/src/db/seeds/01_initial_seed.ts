@@ -25,15 +25,15 @@ function firstOfMonthUtc(monthsAgo: number): string {
 export async function seed(knex: Knex): Promise<void> {
   // 1. Layers (ordered bottom to top)
   const layerSeed = [
-    { name: 'Embankment', sequence: 1 },
-    { name: 'Subgrade', sequence: 2 },
-    { name: 'GSB', sequence: 3 },
-    { name: 'WMM', sequence: 4 },
-    { name: 'DBM', sequence: 5 },
-    { name: 'BC', sequence: 6 },
+    { name: 'Embankment', code: 'EMB', sequence: 1 },
+    { name: 'Subgrade', code: 'SUB', sequence: 2 },
+    { name: 'GSB', code: 'GSB', sequence: 3 },
+    { name: 'WMM', code: 'WMM', sequence: 4 },
+    { name: 'DBM', code: 'DBM', sequence: 5 },
+    { name: 'BC', code: 'BC', sequence: 6 },
   ];
 
-  await knex('layers').insert(layerSeed).onConflict('name').merge(['sequence']);
+  await knex('layers').insert(layerSeed).onConflict('name').merge(['sequence', 'code']);
 
   const layers = await knex<{ id: number; name: string }>('layers').select('id', 'name');
   const layerByName = new Map(layers.map((l) => [l.name, l.id]));
@@ -369,4 +369,18 @@ export async function seed(knex: Knex): Promise<void> {
     .insert(monthlyPlanRows)
     .onConflict(['package_id', 'layer_id', 'month'])
     .ignore();
+
+  // 8. Initialize RFI counters from seeded RFIs (idempotent)
+  await knex.raw(`
+    INSERT INTO rfi_counters (package_id, layer_id, last_seq)
+    SELECT
+      package_id,
+      layer_id,
+      COALESCE(MAX(CAST(split_part(rfi_no, '/', 3) AS INTEGER)), 0)
+    FROM rfis
+    WHERE rfi_no ~ '^[^/]+/[^/]+/[0-9]+$'
+    GROUP BY package_id, layer_id
+    ON CONFLICT (package_id, layer_id)
+    DO UPDATE SET last_seq = GREATEST(rfi_counters.last_seq, EXCLUDED.last_seq);
+  `);
 }
