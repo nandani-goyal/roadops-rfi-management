@@ -10,6 +10,12 @@ const migrationsDir = path.join(dbDir, 'migrations');
 const seedsDir = path.join(dbDir, 'seeds');
 const targetExt = isCompiled ? '.js' : '.ts';
 
+async function loadModule<T>(fullPath: string): Promise<T> {
+  const target = isCompiled ? fullPath : pathToFileURL(fullPath).href;
+  const mod = await import(target);
+  return (mod.default ?? mod) as T;
+}
+
 /**
  * Custom migration source that loads `.ts` files in dev/test and `.js` files
  * in compiled `dist/`, while normalizing migration names to `.js` in
@@ -28,9 +34,7 @@ const migrationSource: Knex.MigrationSource<string> = {
   },
 
   async getMigration(file: string) {
-    const fullPath = path.join(migrationsDir, file);
-    const mod = await import(pathToFileURL(fullPath).href);
-    return (mod.default ?? mod) as Knex.Migration;
+    return loadModule<Knex.Migration>(path.join(migrationsDir, file));
   },
 };
 
@@ -47,9 +51,7 @@ const seedSource: Knex.SeedSource<string> = {
   },
 
   async getSeed(file: string) {
-    const fullPath = path.join(seedsDir, file);
-    const mod = await import(pathToFileURL(fullPath).href);
-    return (mod.default ?? mod) as Knex.Seed;
+    return loadModule<Knex.Seed>(path.join(seedsDir, file));
   },
 };
 
