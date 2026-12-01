@@ -17,8 +17,13 @@ describe('RFI numbering', () => {
   });
 
   afterAll(async () => {
-    await db('rfi_counters').where({ package_id: pkg2Id, layer_id: bcLayerId }).del();
-    await closeConnections();
+    try {
+      if (pkg2Id !== undefined && bcLayerId !== undefined) {
+        await db('rfi_counters').where({ package_id: pkg2Id, layer_id: bcLayerId }).del();
+      }
+    } finally {
+      await closeConnections();
+    }
   });
 
   it('formats displayNo for original and revised RFIs', () => {
