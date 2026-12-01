@@ -22,12 +22,12 @@ export async function nextRfiNo(
   packageId: number,
   layerId: number,
 ): Promise<string> {
-  const pkg = await trx<{ code: string }>('packages').where({ id: packageId }).first('code');
+  const pkg = await trx('packages').where({ id: packageId }).first<{ code: string }>('code');
   if (!pkg) {
     throw new DomainError('Package not found', `Package ${packageId} does not exist`, { packageId }, 404);
   }
 
-  const layer = await trx<{ code: string }>('layers').where({ id: layerId }).first('code');
+  const layer = await trx('layers').where({ id: layerId }).first<{ code: string }>('code');
   if (!layer) {
     throw new DomainError('Layer not found', `Layer ${layerId} does not exist`, { layerId }, 404);
   }

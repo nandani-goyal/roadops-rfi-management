@@ -104,7 +104,7 @@ export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
     return;
   }
 
-  const approvedRows = await exec<{ start_m: number; end_m: number }>('rfis')
+  const approvedRows = await exec('rfis')
     .where({
       package_id: ctx.packageId,
       layer_id: lowerLayer.id,
@@ -112,7 +112,7 @@ export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
     })
     .andWhere('start_m', '<', ctx.endM)
     .andWhere('end_m', '>', ctx.startM)
-    .select('start_m', 'end_m');
+    .select<Array<{ start_m: number; end_m: number }>>('start_m', 'end_m');
 
   const approvedIntervals = approvedRows.map((r) => ({ start: r.start_m, end: r.end_m }));
   const gaps = coverageGaps({ start: ctx.startM, end: ctx.endM }, approvedIntervals);
@@ -139,7 +139,7 @@ export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
 export async function validateOverlapRule(ctx: ValidationContext): Promise<void> {
   const exec = getExecutor(ctx);
 
-  const query = exec<{ rfi_no: string; revision: number; start_m: number; end_m: number }>('rfis')
+  const query = exec('rfis')
     .where({
       package_id: ctx.packageId,
       layer_id: ctx.layerId,
@@ -152,7 +152,12 @@ export async function validateOverlapRule(ctx: ValidationContext): Promise<void>
     query.andWhereNot('rfi_no', ctx.excludeRfiNo);
   }
 
-  const conflict = await query.first('rfi_no', 'revision', 'start_m', 'end_m');
+  const conflict = await query.first<{
+    rfi_no: string;
+    revision: number;
+    start_m: number;
+    end_m: number;
+  }>('rfi_no', 'revision', 'start_m', 'end_m');
 
   if (conflict) {
     const disp = displayNo(conflict.rfi_no, conflict.revision);

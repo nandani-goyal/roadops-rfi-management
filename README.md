@@ -75,6 +75,10 @@ All seeded demo accounts use password `Password@123`:
 - Layer order and wait rules live in database tables (`layers` and `layer_wait_rules`) and are never hard-coded in application logic.
 - Progress will be derived from approved RFIs only.
 - Package spans are `0` to `20000` metres (`0+000` to `20+000`), and RFI intervals satisfy `start_m < end_m`.
+- **Half-open intervals**: Chainage spans are represented as `[start_m, end_m)` in integer metres (`backend/src/lib/intervals.ts`). Adjacent intervals (`a.end === b.start`) do not overlap.
+- **Validator pipeline**: `runSubmitValidators(ctx)` in `backend/src/services/validation/index.ts` executes an ordered array (`submitValidators`: bounds → layer prerequisite → overlap). Add future rules (e.g. curing time, minimum length) by appending a `(ctx) => Promise<void>` function that throws `DomainError`.
+- **Validation timing & overlap blocking**: Validators run on RFI submission; `Draft` and `Rejected` RFIs do not block overlaps (`Submitted`, `Scheduled`, `Inspected`, `Partly approved`, and `Approved` do).
+- **RFI numbering**: `nextRfiNo(trx, packageId, layerId)` atomically increments `rfi_counters` inside a transaction to produce `<PKG>/<LAYER>/<0001>` (e.g. `PKG1/GSB/0042`), and `displayNo(rfiNo, revision)` formats revisions as `PKG1/GSB/0042/R2`.
 
 ## Running tests
 ### Backend
