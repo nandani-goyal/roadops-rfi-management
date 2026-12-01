@@ -79,6 +79,51 @@ All seeded demo accounts use password `Password@123`:
 - **Validator pipeline**: `runSubmitValidators(ctx)` in `backend/src/services/validation/index.ts` executes an ordered array (`submitValidators`: bounds → layer prerequisite → overlap). Add future rules (e.g. curing time, minimum length) by appending a `(ctx) => Promise<void>` function that throws `DomainError`.
 - **Validation timing & overlap blocking**: Validators run on RFI submission; `Draft` and `Rejected` RFIs do not block overlaps (`Submitted`, `Scheduled`, `Inspected`, `Partly approved`, and `Approved` do).
 - **RFI numbering**: `nextRfiNo(trx, packageId, layerId)` atomically increments `rfi_counters` inside a transaction to produce `<PKG>/<LAYER>/<0001>` (e.g. `PKG1/GSB/0042`), and `displayNo(rfiNo, revision)` formats revisions as `PKG1/GSB/0042/R2`.
+- **Optimistic locking & access control**: All RFI edits/transitions require `version` and update with `WHERE id = ? AND version = ?` (returning `409` on mismatch). Contractors only access their own package's RFIs; engineers only access packages assigned in `engineer_packages`; `inspect`, `approve`, and `reject` require the engineer who scheduled the RFI.
+
+## RFI Workflow & State Machine
+```mermaid
+stateDiagram-v2
+    [*] --> Draft : POST /api/rfis
+    Draft --> Submitted : submit (contractor + validators)
+    Submitted --> Scheduled : schedule (assigned engineer)
+    Scheduled --> Inspected : inspect (scheduling engineer)
+    Inspected --> Approved : approve (scheduling engineer)
+    Inspected --> Rejected : reject + remarks (scheduling engineer)
+    Inspected --> PartlyApproved : partly-approve (501 Phase 2)
+    Rejected --> Submitted : resubmit -> new revision /R1, /R2 (contractor + validators)
+```
+
+### Roles per Transition
+| From | Action | To | Allowed Role & Ownership | Notes |
+| --- | --- | --- | --- | --- |
+| `Draft` | `submit` | `Submitted` | Package owner `contractor` | Runs `runSubmitValidators` |
+| `Submitted` | `schedule` | `Scheduled` | `engineer` in `engineer_packages` | Sets `engineer_id` and `scheduled_at` |
+| `Scheduled` | `inspect` | `Inspected` | Assigned `rfi.engineer_id` | Sets `inspected_at` |
+| `Inspected` | `approve` | `Approved` | Assigned `rfi.engineer_id` | Sets `decided_at` |
+| `Inspected` | `reject` | `Rejected` | Assigned `rfi.engineer_id` | Requires `remarks`; sets `decided_at` |
+| `Inspected` | `partly_approve` | `Partly approved` | Assigned `rfi.engineer_id` | Returns `501` (`implemented in Phase 2`) |
+| `Rejected` | `resubmit` | `Submitted` | Package owner `contractor` | Creates new row (`revision + 1`, `parent_rfi_id`) |
+
+## RFI API Endpoints (JWT required)
+- `POST /api/rfis` — Contractor creates a `Draft` (`start_m`/`end_m` accept integer metres or `"12+300"` strings):
+  ```json
+  { "package_id": 1, "layer_id": 4, "start_m": "10+000", "end_m": "10+500", "description": "WMM stretch" }
+  ```
+- `PUT /api/rfis/:id` — Owner contractor edits a `Draft` (`start_m`, `end_m`, `layer_id`, `description`, optional `version`).
+- `GET /api/rfis?package=PKG1&layer=GSB&status=Approved` — Role-scoped list (`contractor`: own package; `engineer`: assigned packages; `pm`/`admin`: all).
+- `GET /api/rfis/:id` — Role-scoped detail including `version` and `display_no`.
+- `GET /api/rfis/:id/audit` — Chronological `audit_log` entries for an RFI (same view permissions as `GET /api/rfis/:id`).
+- `POST /api/rfis/:id/submit` — `{ "version": 1 }`
+- `POST /api/rfis/:id/schedule` — `{ "version": 2, "scheduled_at": "2026-12-03T09:00:00Z" }`
+- `POST /api/rfis/:id/inspect` — `{ "version": 3, "remarks": "Density check done" }`
+- `POST /api/rfis/:id/approve` — `{ "version": 4, "remarks": "Approved" }`
+- `POST /api/rfis/:id/reject` — `{ "version": 4, "remarks": "Compaction below spec" }`
+- `POST /api/rfis/:id/partly-approve` — `{ "version": 4 }` (returns `501`)
+- `POST /api/rfis/:id/resubmit` — `{ "version": 5, "start_m": "10+000", "end_m": "10+400", "description": "Reworked" }`
+
+## Audit Trail
+Every RFI creation (`rfi.created`), draft edit (`rfi.updated`), and state transition (`rfi.submitted`, `rfi.scheduled`, `rfi.inspected`, `rfi.approved`, `rfi.rejected`, `rfi.resubmitted`) writes an `audit_log` row inside the **same database transaction**. If a validator or optimistic-lock check fails, the transaction rolls back so neither the RFI nor `audit_log` is modified. The `trg_audit_log_immutable` Postgres trigger blocks all `UPDATE` and `DELETE` operations on `audit_log`.
 
 ## Running tests
 ### Backend

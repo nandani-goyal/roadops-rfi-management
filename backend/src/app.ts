@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
 import { pingRouter } from './routes/ping';
+import { rfisRouter } from './routes/rfis';
 
 export function createApp(): Express {
   const app = express();
@@ -22,6 +23,7 @@ export function createApp(): Express {
 
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api/rfis', rfisRouter);
   app.use('/api', pingRouter);
 
   app.use(notFoundHandler);
