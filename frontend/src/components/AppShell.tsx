@@ -19,8 +19,18 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
     { label: 'Strip View', to: '/engineer/strip' },
     { label: 'Progress', to: '/engineer/progress' },
   ],
-  pm: [{ label: 'Workspace', to: '/pm' }],
-  admin: [{ label: 'Workspace', to: '/admin' }],
+  pm: [
+    { label: 'Dashboard', to: '/pm/dashboard' },
+    { label: 'Strip View', to: '/pm/strip' },
+    { label: 'Monthly Plan', to: '/pm/plans' },
+    { label: 'RFI Log', to: '/pm/rfis' },
+  ],
+  admin: [
+    { label: 'Dashboard', to: '/admin/dashboard' },
+    { label: 'Strip View', to: '/admin/strip' },
+    { label: 'Monthly Plan', to: '/admin/plans' },
+    { label: 'RFI Log', to: '/admin/rfis' },
+  ],
 };
 
 interface AppShellProps {

@@ -78,6 +78,7 @@ export interface MissingStretch {
 
 export interface ApiErrorDetails {
   missing?: MissingStretch[];
+  errors?: Array<{ line: number; message: string }>;
   [key: string]: unknown;
 }
 
@@ -172,8 +173,13 @@ export const apiClient = {
     return request<{ packages: PackageItem[] }>('/api/packages');
   },
 
-  listRfis(filters?: { layer?: string; status?: string }): Promise<{ rfis: RfiItem[] }> {
+  listRfis(filters?: {
+    package?: string;
+    layer?: string;
+    status?: string;
+  }): Promise<{ rfis: RfiItem[] }> {
     const params = new URLSearchParams();
+    if (filters?.package) params.set('package', filters.package);
     if (filters?.layer) params.set('layer', filters.layer);
     if (filters?.status) params.set('status', filters.status);
     const qs = params.toString();
@@ -309,7 +315,119 @@ export const apiClient = {
     });
     return request<ProgressSegmentResponse>(`/api/progress/segment?${params.toString()}`);
   },
+
+  getPlans(packageCode?: string): Promise<{ plans: PlanRow[] }> {
+    const params = new URLSearchParams();
+    if (packageCode) params.set('package', packageCode);
+    const qs = params.toString();
+    return request<{ plans: PlanRow[] }>(`/api/plans${qs ? `?${qs}` : ''}`);
+  },
+
+  async uploadPlan(file: File): Promise<{ uploaded: number }> {
+    const token = getStoredToken();
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const headers = new Headers();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/plans/upload`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    const data = (await response.json().catch(() => null)) as
+      | ({ error?: string; reason?: string; details?: ApiErrorDetails } & { uploaded?: number })
+      | null;
+
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        data?.error ?? 'Upload failed',
+        data?.reason ?? `HTTP ${response.status}`,
+        data?.details,
+      );
+    }
+
+    return data as { uploaded: number };
+  },
+
+  plannedVsActual(packageCode?: string): Promise<PlannedVsActualResponse> {
+    const params = new URLSearchParams();
+    if (packageCode) params.set('package', packageCode);
+    const qs = params.toString();
+    return request<PlannedVsActualResponse>(`/api/dashboard/planned-vs-actual${qs ? `?${qs}` : ''}`);
+  },
+
+  stuckDashboard(packageCode?: string): Promise<StuckDashboardResponse> {
+    const params = new URLSearchParams();
+    if (packageCode) params.set('package', packageCode);
+    const qs = params.toString();
+    return request<StuckDashboardResponse>(`/api/dashboard/stuck${qs ? `?${qs}` : ''}`);
+  },
 };
+
+export interface PlanRow {
+  id: number;
+  package: string;
+  layer: string;
+  layer_code: string;
+  month: string;
+  planned_km: number;
+}
+
+export interface PlannedVsActualPoint {
+  month: string;
+  planned_cumulative_km: number;
+  actual_cumulative_km: number;
+}
+
+export interface PlannedVsActualResponse {
+  as_of: string;
+  packages: Array<{
+    package_id: number;
+    package_code: string;
+    package_name: string;
+    layers: Array<{
+      layer_id: number;
+      layer_name: string;
+      layer_code: string;
+      sequence: number;
+      series: PlannedVsActualPoint[];
+      days_behind: number | null;
+    }>;
+  }>;
+}
+
+export interface StuckLayerItem {
+  package: string;
+  layer: string;
+  next_layer: string;
+  start_m: number;
+  end_m: number;
+  start: string;
+  end: string;
+  approved_at: string;
+  days_since_approval: number;
+}
+
+export interface WaitingInspectionItem {
+  display_no: string;
+  package: string;
+  layer: string;
+  range: { start_m: number; end_m: number; start: string; end: string };
+  hours_waiting: number;
+  engineer: string | null;
+}
+
+export interface StuckDashboardResponse {
+  as_of: string;
+  stuck_layers: StuckLayerItem[];
+  waiting_inspection: WaitingInspectionItem[];
+}
 
 export interface ProgressSummaryResponse {
   as_of: string;

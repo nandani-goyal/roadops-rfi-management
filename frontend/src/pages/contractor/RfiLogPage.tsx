@@ -1,7 +1,8 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiClient, ApiError, LayerItem, RfiItem, RfiStatus } from '../../api/client';
+import { apiClient, ApiError, LayerItem, PackageItem, RfiItem, RfiStatus } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
 import { AppShell } from '../../components/AppShell';
 import { ColumnDef, DataTable } from '../../components/DataTable';
 import { ErrorBanner } from '../../components/ErrorBanner';
@@ -28,8 +29,14 @@ function formatTimestamp(iso: string | null): string {
 
 export function RfiLogPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isContractor = user?.role === 'contractor';
+  const roleBase = `/${user?.role ?? 'contractor'}`;
+
   const [rfis, setRfis] = useState<RfiItem[]>([]);
+  const [packages, setPackages] = useState<PackageItem[]>([]);
   const [layers, setLayers] = useState<LayerItem[]>([]);
+  const [packageFilter, setPackageFilter] = useState('');
   const [layerFilter, setLayerFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -37,14 +44,14 @@ export function RfiLogPage() {
 
   useEffect(() => {
     let cancelled = false;
-    apiClient
-      .layers()
-      .then((res) => {
-        if (!cancelled) setLayers(res.layers);
+    Promise.all([apiClient.layers(), apiClient.packages()])
+      .then(([lRes, pRes]) => {
+        if (!cancelled) {
+          setLayers(lRes.layers);
+          setPackages(pRes.packages);
+        }
       })
-      .catch(() => {
-        // Non-blocking; list still loads
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -57,6 +64,7 @@ export function RfiLogPage() {
 
     apiClient
       .listRfis({
+        package: packageFilter || undefined,
         layer: layerFilter || undefined,
         status: statusFilter || undefined,
       })
@@ -75,7 +83,7 @@ export function RfiLogPage() {
     return () => {
       cancelled = true;
     };
-  }, [layerFilter, statusFilter]);
+  }, [packageFilter, layerFilter, statusFilter]);
 
   const layerById = useMemo(() => new Map(layers.map((l) => [l.id, l.name])), [layers]);
 
@@ -117,14 +125,16 @@ export function RfiLogPage() {
   ];
 
   return (
-    <AppShell pageTitle="Contractor — RFI Log">
+    <AppShell pageTitle={isContractor ? 'Contractor — RFI Log' : 'RFI Log'}>
       <PageHeader
         title="RFI Log"
         actions={
-          <Link to="/contractor/rfis/new" className="btn btn-primary">
-            <Plus size={15} />
-            <span>New RFI</span>
-          </Link>
+          isContractor ? (
+            <Link to="/contractor/rfis/new" className="btn btn-primary">
+              <Plus size={15} />
+              <span>New RFI</span>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -132,6 +142,22 @@ export function RfiLogPage() {
 
       <div className="panel">
         <div className="toolbar">
+          {!isContractor && packages.length > 0 && (
+            <select
+              aria-label="Filter by package"
+              className="select filter-select"
+              value={packageFilter}
+              onChange={(e) => setPackageFilter(e.target.value)}
+            >
+              <option value="">All Packages</option>
+              {packages.map((p) => (
+                <option key={p.id} value={p.code}>
+                  {p.code}
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             aria-label="Filter by layer"
             className="select filter-select"
@@ -168,7 +194,7 @@ export function RfiLogPage() {
             columns={columns}
             rows={rfis}
             rowKey={(r) => r.id}
-            onRowClick={(r) => navigate(`/contractor/rfis/${r.id}`)}
+            onRowClick={(r) => navigate(`${roleBase}/rfis/${r.id}`)}
             emptyText="No RFIs match the selected filters."
           />
         )}

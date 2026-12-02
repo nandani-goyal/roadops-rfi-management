@@ -19,7 +19,7 @@ export function LoginPage() {
         ? '/contractor/rfis'
         : user.role === 'engineer'
           ? '/engineer/inspections'
-          : `/${user.role}`;
+          : `/${user.role}/dashboard`;
     return <Navigate to={dest} replace />;
   }
 
@@ -35,7 +35,7 @@ export function LoginPage() {
           ? '/contractor/rfis'
           : loggedInUser.role === 'engineer'
             ? '/engineer/inspections'
-            : `/${loggedInUser.role}`;
+            : `/${loggedInUser.role}/dashboard`;
       navigate(dest, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {

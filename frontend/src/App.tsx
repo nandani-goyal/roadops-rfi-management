@@ -5,9 +5,10 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { RfiDetailPage } from './pages/contractor/RfiDetailPage';
 import { RfiFormPage } from './pages/contractor/RfiFormPage';
 import { RfiLogPage } from './pages/contractor/RfiLogPage';
-import { AdminDashboard, PmDashboard } from './pages/Dashboards';
 import { MyInspectionsPage } from './pages/engineer/MyInspectionsPage';
 import { LoginPage } from './pages/LoginPage';
+import { MonthlyPlanPage } from './pages/pm/MonthlyPlanPage';
+import { PmDashboardPage } from './pages/pm/PmDashboardPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { StripViewPage } from './pages/StripViewPage';
 
@@ -18,9 +19,9 @@ export function defaultRouteForRole(role: UserRole): string {
     case 'engineer':
       return '/engineer/inspections';
     case 'pm':
-      return '/pm';
+      return '/pm/dashboard';
     case 'admin':
-      return '/admin';
+      return '/admin/dashboard';
   }
 }
 
@@ -41,19 +42,102 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Admin routes (same screens as PM) */}
           <Route
             path="/admin"
             element={
               <ProtectedRoute allowedRoles={['admin']}>
-                <AdminDashboard />
+                <Navigate to="/admin/dashboard" replace />
               </ProtectedRoute>
             }
           />
           <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <PmDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/strip"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <StripViewPage showAsOfPicker />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/plans"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <MonthlyPlanPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/rfis"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <RfiLogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/rfis/:id"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <RfiDetailPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* PM routes */}
+          <Route
             path="/pm"
             element={
               <ProtectedRoute allowedRoles={['pm']}>
-                <PmDashboard />
+                <Navigate to="/pm/dashboard" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pm/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['pm']}>
+                <PmDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pm/strip"
+            element={
+              <ProtectedRoute allowedRoles={['pm']}>
+                <StripViewPage showAsOfPicker />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pm/plans"
+            element={
+              <ProtectedRoute allowedRoles={['pm']}>
+                <MonthlyPlanPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pm/rfis"
+            element={
+              <ProtectedRoute allowedRoles={['pm']}>
+                <RfiLogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/pm/rfis/:id"
+            element={
+              <ProtectedRoute allowedRoles={['pm']}>
+                <RfiDetailPage />
               </ProtectedRoute>
             }
           />

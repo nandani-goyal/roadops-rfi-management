@@ -37,8 +37,13 @@ export function RfiDetailPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const rfiId = Number(id);
-  const roleBase = user?.role === 'engineer' ? '/engineer' : '/contractor';
-  const backPath = user?.role === 'engineer' ? '/engineer/inspections' : '/contractor/rfis';
+  const roleBase = `/${user?.role ?? 'contractor'}`;
+  const backPath =
+    user?.role === 'engineer'
+      ? '/engineer/inspections'
+      : user?.role === 'pm' || user?.role === 'admin'
+        ? `/${user.role}/rfis`
+        : '/contractor/rfis';
 
   const [rfi, setRfi] = useState<RfiItem | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);

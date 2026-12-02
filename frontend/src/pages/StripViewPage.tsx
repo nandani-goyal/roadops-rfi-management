@@ -17,14 +17,18 @@ import { StatusTag } from '../components/StatusTag';
 
 interface StripViewPageProps {
   asOf?: string;
+  showAsOfPicker?: boolean;
 }
 
-export function StripViewPage({ asOf }: StripViewPageProps) {
+export function StripViewPage({ asOf: initialAsOf, showAsOfPicker = false }: StripViewPageProps) {
   const { user } = useAuth();
-  const roleBase = user?.role === 'engineer' ? '/engineer' : '/contractor';
+  const roleBase = `/${user?.role ?? 'contractor'}`;
+  const today = new Date().toISOString().slice(0, 10);
 
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [selectedPkg, setSelectedPkg] = useState<string>('');
+  const [asOfDate, setAsOfDate] = useState<string>(initialAsOf ? initialAsOf.slice(0, 10) : today);
+  const asOf = initialAsOf ?? (showAsOfPicker && asOfDate < today ? `${asOfDate}T23:59:59.999Z` : undefined);
   const [stripData, setStripData] = useState<ProgressStripResponse | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<{
     layerName: string;
@@ -106,22 +110,46 @@ export function StripViewPage({ asOf }: StripViewPageProps) {
       <PageHeader
         title="Strip View"
         actions={
-          packages.length > 0 && (
-            <select
-              aria-label="Select package"
-              className="select filter-select"
-              value={selectedPkg}
-              onChange={(e) => setSelectedPkg(e.target.value)}
-            >
-              {packages.map((p) => (
-                <option key={p.id} value={p.code}>
-                  {p.code} — {p.name}
-                </option>
-              ))}
-            </select>
-          )
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {packages.length > 0 && (
+              <select
+                aria-label="Select package"
+                className="select filter-select"
+                value={selectedPkg}
+                onChange={(e) => setSelectedPkg(e.target.value)}
+              >
+                {packages.map((p) => (
+                  <option key={p.id} value={p.code}>
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {showAsOfPicker && (
+              <>
+                <label htmlFor="strip-asof" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  As on:
+                </label>
+                <input
+                  id="strip-asof"
+                  type="date"
+                  className="input mono"
+                  style={{ width: 150 }}
+                  value={asOfDate}
+                  max={today}
+                  onChange={(e) => setAsOfDate(e.target.value || today)}
+                />
+              </>
+            )}
+          </div>
         }
       />
+
+      {showAsOfPicker && asOfDate < today && (
+        <div style={{ marginBottom: 10, fontSize: 12, color: 'var(--text-muted)' }} className="mono">
+          Past dates show approved vs not started only.
+        </div>
+      )}
 
       <ErrorBanner error={error} />
 
