@@ -10,8 +10,15 @@ interface NavItem {
 }
 
 const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
-  contractor: [{ label: 'RFI Log', to: '/contractor/rfis' }],
-  engineer: [{ label: 'Workspace', to: '/engineer' }],
+  contractor: [
+    { label: 'RFI Log', to: '/contractor/rfis' },
+    { label: 'Strip View', to: '/contractor/strip' },
+  ],
+  engineer: [
+    { label: 'My Inspections', to: '/engineer/inspections' },
+    { label: 'Strip View', to: '/engineer/strip' },
+    { label: 'Progress', to: '/engineer/progress' },
+  ],
   pm: [{ label: 'Workspace', to: '/pm' }],
   admin: [{ label: 'Workspace', to: '/admin' }],
 };

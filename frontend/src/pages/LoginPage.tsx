@@ -14,7 +14,12 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!loading && user) {
-    const dest = user.role === 'contractor' ? '/contractor/rfis' : `/${user.role}`;
+    const dest =
+      user.role === 'contractor'
+        ? '/contractor/rfis'
+        : user.role === 'engineer'
+          ? '/engineer/inspections'
+          : `/${user.role}`;
     return <Navigate to={dest} replace />;
   }
 
@@ -26,7 +31,11 @@ export function LoginPage() {
     try {
       const loggedInUser = await login(email, password);
       const dest =
-        loggedInUser.role === 'contractor' ? '/contractor/rfis' : `/${loggedInUser.role}`;
+        loggedInUser.role === 'contractor'
+          ? '/contractor/rfis'
+          : loggedInUser.role === 'engineer'
+            ? '/engineer/inspections'
+            : `/${loggedInUser.role}`;
       navigate(dest, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {

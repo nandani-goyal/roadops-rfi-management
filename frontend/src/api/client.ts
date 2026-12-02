@@ -238,4 +238,140 @@ export const apiClient = {
       body: JSON.stringify(body),
     });
   },
+
+  scheduleRfi(id: number, version: number, scheduled_at?: string): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/schedule`, {
+      method: 'POST',
+      body: JSON.stringify({ version, ...(scheduled_at ? { scheduled_at } : {}) }),
+    });
+  },
+
+  inspectRfi(id: number, version: number, remarks?: string): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/inspect`, {
+      method: 'POST',
+      body: JSON.stringify({ version, ...(remarks ? { remarks } : {}) }),
+    });
+  },
+
+  approveRfi(id: number, version: number, remarks?: string): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ version, ...(remarks ? { remarks } : {}) }),
+    });
+  },
+
+  rejectRfi(id: number, version: number, remarks: string): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ version, remarks }),
+    });
+  },
+
+  partlyApproveRfi(
+    id: number,
+    version: number,
+    approved_ranges: Array<{ start_m: number; end_m: number }>,
+    remarks?: string,
+  ): Promise<{ rfi: RfiItem; revisions: RfiItem[] }> {
+    return request<{ rfi: RfiItem; revisions: RfiItem[] }>(`/api/rfis/${id}/partly-approve`, {
+      method: 'POST',
+      body: JSON.stringify({ version, approved_ranges, ...(remarks ? { remarks } : {}) }),
+    });
+  },
+
+  progressSummary(packageCode?: string, asOf?: string): Promise<ProgressSummaryResponse> {
+    const params = new URLSearchParams();
+    if (packageCode) params.set('package', packageCode);
+    if (asOf) params.set('asOf', asOf);
+    const qs = params.toString();
+    return request<ProgressSummaryResponse>(`/api/progress/summary${qs ? `?${qs}` : ''}`);
+  },
+
+  progressStrip(packageCode?: string, asOf?: string): Promise<ProgressStripResponse> {
+    const params = new URLSearchParams();
+    if (packageCode) params.set('package', packageCode);
+    if (asOf) params.set('asOf', asOf);
+    const qs = params.toString();
+    return request<ProgressStripResponse>(`/api/progress/strip${qs ? `?${qs}` : ''}`);
+  },
+
+  progressSegment(
+    packageCode: string,
+    layer: string,
+    startM: number,
+    endM: number,
+  ): Promise<ProgressSegmentResponse> {
+    const params = new URLSearchParams({
+      package: packageCode,
+      layer,
+      start_m: String(startM),
+      end_m: String(endM),
+    });
+    return request<ProgressSegmentResponse>(`/api/progress/segment?${params.toString()}`);
+  },
 };
+
+export interface ProgressSummaryResponse {
+  as_of: string;
+  packages: Array<{
+    package_id: number;
+    package_code: string;
+    package_name: string;
+    package_length_km: number;
+    layers: Array<{
+      layer_id: number;
+      layer_name: string;
+      layer_code: string;
+      sequence: number;
+      km_done: number;
+      package_length_km: number;
+      percent_complete: number;
+    }>;
+  }>;
+}
+
+export type StripStatus = 'approved' | 'under_inspection' | 'rejected' | 'not_started';
+
+export interface StripSegment {
+  start_m: number;
+  end_m: number;
+  start: string;
+  end: string;
+  status: StripStatus;
+}
+
+export interface ProgressStripResponse {
+  as_of: string;
+  packages: Array<{
+    package_id: number;
+    package_code: string;
+    package_name: string;
+    layers: Array<{
+      layer_id: number;
+      layer_name: string;
+      layer_code: string;
+      sequence: number;
+      segments: StripSegment[];
+    }>;
+  }>;
+}
+
+export interface ProgressSegmentResponse {
+  package: string;
+  layer: string;
+  start_m: number;
+  end_m: number;
+  rfis: Array<{
+    id: number;
+    display_no: string;
+    status: RfiStatus;
+    range: { start_m: number; end_m: number; start: string; end: string };
+    engineer: string | null;
+    dates: {
+      submitted_at: string | null;
+      scheduled_at: string | null;
+      inspected_at: string | null;
+      decided_at: string | null;
+    };
+  }>;
+}

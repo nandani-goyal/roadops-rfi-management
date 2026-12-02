@@ -8,11 +8,13 @@ import {
   PackageItem,
   RfiItem,
 } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
 import { AppShell } from '../../components/AppShell';
 import { ChainageInput } from '../../components/ChainageInput';
 import { ColumnDef, DataTable } from '../../components/DataTable';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { PageHeader } from '../../components/PageHeader';
+import { PartlyApproveForm } from '../../components/PartlyApproveForm';
 import { StatusTag } from '../../components/StatusTag';
 import { formatChainage } from '../../lib/chainage';
 
@@ -33,7 +35,10 @@ function summarizeJson(val: Record<string, unknown> | null): string {
 export function RfiDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const rfiId = Number(id);
+  const roleBase = user?.role === 'engineer' ? '/engineer' : '/contractor';
+  const backPath = user?.role === 'engineer' ? '/engineer/inspections' : '/contractor/rfis';
 
   const [rfi, setRfi] = useState<RfiItem | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
@@ -44,6 +49,14 @@ export function RfiDetailPage() {
   const [resubmitStart, setResubmitStart] = useState<number | null>(null);
   const [resubmitEnd, setResubmitEnd] = useState<number | null>(null);
   const [resubmitDesc, setResubmitDesc] = useState('');
+
+  // Engineer action states
+  const [scheduledAt, setScheduledAt] = useState<string>(() =>
+    new Date().toISOString().slice(0, 16),
+  );
+  const [decisionRemarks, setDecisionRemarks] = useState('');
+  const [showPartlyApprove, setShowPartlyApprove] = useState(false);
+  const [createdRevisions, setCreatedRevisions] = useState<RfiItem[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -69,6 +82,8 @@ export function RfiDetailPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setCreatedRevisions([]);
+    setShowPartlyApprove(false);
 
     loadData()
       .catch((err) => {
@@ -85,13 +100,11 @@ export function RfiDetailPage() {
     };
   }, [loadData]);
 
-  async function handleSubmitDraft() {
-    if (!rfi) return;
+  async function runAction(fn: () => Promise<void>) {
     setError(null);
     setBusy(true);
     try {
-      await apiClient.submitRfi(rfi.id, rfi.version);
-      await loadData();
+      await fn();
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err);
@@ -99,33 +112,7 @@ export function RfiDetailPage() {
           await loadData().catch(() => {});
         }
       } else {
-        setError('Submit failed.');
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleResubmit() {
-    if (!rfi) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await apiClient.resubmitRfi(rfi.id, {
-        version: rfi.version,
-        start_m: resubmitStart ?? undefined,
-        end_m: resubmitEnd ?? undefined,
-        description: resubmitDesc || undefined,
-      });
-      navigate(`/contractor/rfis/${res.rfi.id}`);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err);
-        if (err.status === 409) {
-          await loadData().catch(() => {});
-        }
-      } else {
-        setError('Resubmit failed.');
+        setError('Action failed.');
       }
     } finally {
       setBusy(false);
@@ -164,6 +151,9 @@ export function RfiDetailPage() {
     },
   ];
 
+  const isContractor = user?.role === 'contractor';
+  const isEngineer = user?.role === 'engineer';
+
   return (
     <AppShell pageTitle="RFI Detail">
       <PageHeader
@@ -172,8 +162,8 @@ export function RfiDetailPage() {
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {rfi && <StatusTag status={rfi.status} />}
-            <Link to="/contractor/rfis" className="btn btn-secondary">
-              Back to Log
+            <Link to={backPath} className="btn btn-secondary">
+              Back
             </Link>
           </div>
         }
@@ -259,7 +249,7 @@ export function RfiDetailPage() {
                       <th>Related Revision</th>
                       <td>
                         Parent RFI:{' '}
-                        <Link to={`/contractor/rfis/${rfi.parent_rfi_id}`} className="mono">
+                        <Link to={`${roleBase}/rfis/${rfi.parent_rfi_id}`} className="mono">
                           #{rfi.parent_rfi_id}
                         </Link>
                       </td>
@@ -282,13 +272,18 @@ export function RfiDetailPage() {
               Actions
             </h2>
 
-            {rfi.status === 'Draft' && (
+            {isContractor && rfi.status === 'Draft' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <button
                   type="button"
                   className="btn btn-primary"
                   disabled={busy}
-                  onClick={() => void handleSubmitDraft()}
+                  onClick={() =>
+                    void runAction(async () => {
+                      await apiClient.submitRfi(rfi.id, rfi.version);
+                      await loadData();
+                    })
+                  }
                 >
                   Submit
                 </button>
@@ -298,11 +293,19 @@ export function RfiDetailPage() {
               </div>
             )}
 
-            {rfi.status === 'Rejected' && (
+            {isContractor && rfi.status === 'Rejected' && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void handleResubmit();
+                  void runAction(async () => {
+                    const res = await apiClient.resubmitRfi(rfi.id, {
+                      version: rfi.version,
+                      start_m: resubmitStart ?? undefined,
+                      end_m: resubmitEnd ?? undefined,
+                      description: resubmitDesc || undefined,
+                    });
+                    navigate(`/contractor/rfis/${res.rfi.id}`);
+                  });
                 }}
               >
                 <ChainageInput
@@ -336,8 +339,154 @@ export function RfiDetailPage() {
               </form>
             )}
 
-            {rfi.status !== 'Draft' && rfi.status !== 'Rejected' && (
-              <p className="page-header-sub">No contractor actions available in this status.</p>
+            {isEngineer && rfi.status === 'Submitted' && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runAction(async () => {
+                    const iso = scheduledAt ? new Date(scheduledAt).toISOString() : undefined;
+                    await apiClient.scheduleRfi(rfi.id, rfi.version, iso);
+                    await loadData();
+                  });
+                }}
+              >
+                <div className="field">
+                  <label htmlFor="schedule-dt">Scheduled Date & Time</label>
+                  <input
+                    id="schedule-dt"
+                    type="datetime-local"
+                    className="input mono"
+                    value={scheduledAt}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={busy}>
+                  Schedule
+                </button>
+              </form>
+            )}
+
+            {isEngineer && rfi.status === 'Scheduled' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={() =>
+                  void runAction(async () => {
+                    await apiClient.inspectRfi(rfi.id, rfi.version);
+                    await loadData();
+                  })
+                }
+              >
+                Mark Inspected
+              </button>
+            )}
+
+            {isEngineer && rfi.status === 'Inspected' && (
+              <div>
+                <div className="field">
+                  <label htmlFor="decision-remarks">Remarks</label>
+                  <textarea
+                    id="decision-remarks"
+                    className="textarea"
+                    rows={2}
+                    value={decisionRemarks}
+                    onChange={(e) => setDecisionRemarks(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-navy"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(async () => {
+                        await apiClient.approveRfi(
+                          rfi.id,
+                          rfi.version,
+                          decisionRemarks.trim() || undefined,
+                        );
+                        await loadData();
+                      })
+                    }
+                  >
+                    Approve
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy || decisionRemarks.trim().length === 0}
+                    onClick={() =>
+                      void runAction(async () => {
+                        await apiClient.rejectRfi(rfi.id, rfi.version, decisionRemarks.trim());
+                        await loadData();
+                      })
+                    }
+                  >
+                    Reject
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() => setShowPartlyApprove((v) => !v)}
+                  >
+                    {showPartlyApprove ? 'Hide Partly Approve' : 'Partly Approve'}
+                  </button>
+                </div>
+
+                {showPartlyApprove && (
+                  <PartlyApproveForm
+                    rfiStartM={rfi.start_m}
+                    rfiEndM={rfi.end_m}
+                    busy={busy}
+                    onSubmit={(approvedRanges, remarks) =>
+                      void runAction(async () => {
+                        const res = await apiClient.partlyApproveRfi(
+                          rfi.id,
+                          rfi.version,
+                          approvedRanges,
+                          remarks,
+                        );
+                        setCreatedRevisions(res.revisions);
+                        setShowPartlyApprove(false);
+                        await loadData();
+                      })
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {createdRevisions.length > 0 && (
+              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Created Revisions
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 16 }}>
+                  {createdRevisions.map((rev) => (
+                    <li key={rev.id}>
+                      <Link to={`${roleBase}/rfis/${rev.id}`} className="mono">
+                        {rev.display_no}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {((isContractor && rfi.status !== 'Draft' && rfi.status !== 'Rejected') ||
+              (isEngineer &&
+                rfi.status !== 'Submitted' &&
+                rfi.status !== 'Scheduled' &&
+                rfi.status !== 'Inspected')) && (
+              <p className="page-header-sub">No actions available in this status.</p>
             )}
           </aside>
         </div>
