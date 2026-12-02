@@ -1,20 +1,21 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import {
-  AdminDashboard,
-  ContractorDashboard,
-  EngineerDashboard,
-  PmDashboard,
-} from './pages/Dashboards';
+import { RfiDetailPage } from './pages/contractor/RfiDetailPage';
+import { RfiFormPage } from './pages/contractor/RfiFormPage';
+import { RfiLogPage } from './pages/contractor/RfiLogPage';
+import { AdminDashboard, EngineerDashboard, PmDashboard } from './pages/Dashboards';
 import { LoginPage } from './pages/LoginPage';
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="page-center">Loading session...</div>;
+    return <div className="empty-state">Loading session...</div>;
   }
-  return <Navigate to={user ? `/${user.role}` : '/login'} replace />;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={user.role === 'contractor' ? '/contractor/rfis' : `/${user.role}`} replace />;
 }
 
 export function App() {
@@ -51,7 +52,39 @@ export function App() {
             path="/contractor"
             element={
               <ProtectedRoute allowedRoles={['contractor']}>
-                <ContractorDashboard />
+                <Navigate to="/contractor/rfis" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/contractor/rfis"
+            element={
+              <ProtectedRoute allowedRoles={['contractor']}>
+                <RfiLogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/contractor/rfis/new"
+            element={
+              <ProtectedRoute allowedRoles={['contractor']}>
+                <RfiFormPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/contractor/rfis/:id"
+            element={
+              <ProtectedRoute allowedRoles={['contractor']}>
+                <RfiDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/contractor/rfis/:id/edit"
+            element={
+              <ProtectedRoute allowedRoles={['contractor']}>
+                <RfiFormPage />
               </ProtectedRoute>
             }
           />

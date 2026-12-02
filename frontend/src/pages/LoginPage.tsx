@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { ErrorBanner } from '../components/ErrorBanner';
 
 export function LoginPage() {
   const { user, loading, login } = useAuth();
@@ -9,11 +10,12 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if (!loading && user) {
-    return <Navigate to={`/${user.role}`} replace />;
+    const dest = user.role === 'contractor' ? '/contractor/rfis' : `/${user.role}`;
+    return <Navigate to={dest} replace />;
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,10 +25,12 @@ export function LoginPage() {
 
     try {
       const loggedInUser = await login(email, password);
-      navigate(`/${loggedInUser.role}`, { replace: true });
+      const dest =
+        loggedInUser.role === 'contractor' ? '/contractor/rfis' : `/${loggedInUser.role}`;
+      navigate(dest, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.reason);
+        setError(err);
       } else {
         setError('Unable to sign in. Please check your connection and try again.');
       }
@@ -36,22 +40,21 @@ export function LoginPage() {
   }
 
   return (
-    <div className="page-center">
-      <div className="card">
+    <div className="login-page">
+      <div className="login-card">
         <h1>RoadOps RFI Management</h1>
-        <p className="subtitle">Sign in to access your role workspace</p>
+        <p className="page-header-sub" style={{ marginBottom: 16 }}>
+          Sign in to access your workspace
+        </p>
 
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
+        <ErrorBanner error={error} />
 
         <form onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="email">Email</label>
             <input
               id="email"
+              className="input"
               type="email"
               autoComplete="email"
               required
@@ -65,6 +68,7 @@ export function LoginPage() {
             <label htmlFor="password">Password</label>
             <input
               id="password"
+              className="input"
               type="password"
               autoComplete="current-password"
               required
@@ -74,7 +78,7 @@ export function LoginPage() {
             />
           </div>
 
-          <button type="submit" className="btn btn-full" disabled={submitting}>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
             {submitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>

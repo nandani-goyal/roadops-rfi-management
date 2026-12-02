@@ -360,13 +360,16 @@ rfisRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
 rfisRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const rfiId = parseIdParam(req.params.id);
-    const rfi = await db<RfiRow>('rfis').where({ id: rfiId }).first();
+    const rfi = await db('rfis')
+      .leftJoin('users as eng', 'rfis.engineer_id', 'eng.id')
+      .where('rfis.id', rfiId)
+      .first<RfiRow & { engineer_name: string | null }>('rfis.*', 'eng.name as engineer_name');
     if (!rfi) {
       throw new AppError(404, 'Not found', `RFI ${rfiId} not found`);
     }
 
     await assertCanViewRfi(req.user!, rfi);
-    res.json({ rfi: withDisplayNo(rfi) });
+    res.json({ rfi: { ...withDisplayNo(rfi), engineer_name: rfi.engineer_name } });
   } catch (err) {
     next(err);
   }
@@ -383,9 +386,11 @@ rfisRouter.get('/:id/audit', async (req: Request, res: Response, next: NextFunct
 
     await assertCanViewRfi(req.user!, rfi);
 
-    const audit = await db('audit_log')
-      .where({ entity_type: 'rfi', entity_id: String(rfi.id) })
-      .orderBy('id', 'asc');
+    const audit = await db('audit_log as al')
+      .leftJoin('users as u', 'al.actor_id', 'u.id')
+      .where({ 'al.entity_type': 'rfi', 'al.entity_id': String(rfi.id) })
+      .orderBy('al.id', 'asc')
+      .select('al.*', 'u.name as actor_name', 'u.role as actor_role');
 
     res.json({ audit });
   } catch (err) {

@@ -1,11 +1,84 @@
 export type UserRole = 'contractor' | 'engineer' | 'pm' | 'admin';
 
+export type RfiStatus =
+  | 'Draft'
+  | 'Submitted'
+  | 'Scheduled'
+  | 'Inspected'
+  | 'Approved'
+  | 'Rejected'
+  | 'Partly approved';
+
 export interface User {
   id: number;
   name: string;
   email: string;
   role: UserRole;
   company: string | null;
+}
+
+export interface LayerItem {
+  id: number;
+  name: string;
+  code: string;
+  sequence: number;
+}
+
+export interface PackageItem {
+  id: number;
+  code: string;
+  name: string;
+  start_m: number;
+  end_m: number;
+  contractor_id: number | null;
+}
+
+export interface RfiItem {
+  id: number;
+  rfi_no: string;
+  revision: number;
+  display_no: string;
+  package_id: number;
+  layer_id: number;
+  start_m: number;
+  end_m: number;
+  status: RfiStatus;
+  version: number;
+  contractor_id: number;
+  engineer_id: number | null;
+  engineer_name?: string | null;
+  parent_rfi_id: number | null;
+  description: string | null;
+  remarks: string | null;
+  scheduled_at: string | null;
+  submitted_at: string | null;
+  inspected_at: string | null;
+  decided_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  entity_type: string;
+  entity_id: string;
+  actor_id: number | null;
+  actor_name?: string | null;
+  actor_role?: string | null;
+  action: string;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface MissingStretch {
+  start_m: number;
+  end_m: number;
+}
+
+export interface ApiErrorDetails {
+  missing?: MissingStretch[];
+  [key: string]: unknown;
 }
 
 export interface LoginResponse {
@@ -17,12 +90,14 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly error: string;
   public readonly reason: string;
+  public readonly details?: ApiErrorDetails;
 
-  constructor(status: number, error: string, reason: string) {
+  constructor(status: number, error: string, reason: string, details?: ApiErrorDetails) {
     super(reason);
     this.status = status;
     this.error = error;
     this.reason = reason;
+    this.details = details;
   }
 }
 
@@ -58,7 +133,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   const data = (await response.json().catch(() => null)) as
-    | ({ error?: string; reason?: string } & T)
+    | ({ error?: string; reason?: string; details?: ApiErrorDetails } & T)
     | null;
 
   if (!response.ok) {
@@ -66,6 +141,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       response.status,
       data?.error ?? 'Request failed',
       data?.reason ?? `HTTP ${response.status}`,
+      data?.details,
     );
   }
 
@@ -86,5 +162,80 @@ export const apiClient = {
 
   health(): Promise<{ status: string; db: string }> {
     return request<{ status: string; db: string }>('/api/health');
+  },
+
+  layers(): Promise<{ layers: LayerItem[] }> {
+    return request<{ layers: LayerItem[] }>('/api/layers');
+  },
+
+  packages(): Promise<{ packages: PackageItem[] }> {
+    return request<{ packages: PackageItem[] }>('/api/packages');
+  },
+
+  listRfis(filters?: { layer?: string; status?: string }): Promise<{ rfis: RfiItem[] }> {
+    const params = new URLSearchParams();
+    if (filters?.layer) params.set('layer', filters.layer);
+    if (filters?.status) params.set('status', filters.status);
+    const qs = params.toString();
+    return request<{ rfis: RfiItem[] }>(`/api/rfis${qs ? `?${qs}` : ''}`);
+  },
+
+  getRfi(id: number): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}`);
+  },
+
+  getRfiAudit(id: number): Promise<{ audit: AuditEntry[] }> {
+    return request<{ audit: AuditEntry[] }>(`/api/rfis/${id}/audit`);
+  },
+
+  createRfi(body: {
+    package_id: number;
+    layer_id: number;
+    start_m: number;
+    end_m: number;
+    description?: string;
+  }): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>('/api/rfis', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  updateRfi(
+    id: number,
+    body: {
+      layer_id?: number;
+      start_m?: number;
+      end_m?: number;
+      description?: string;
+      version: number;
+    },
+  ): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  },
+
+  submitRfi(id: number, version: number): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ version }),
+    });
+  },
+
+  resubmitRfi(
+    id: number,
+    body: {
+      version: number;
+      start_m?: number;
+      end_m?: number;
+      description?: string;
+    },
+  ): Promise<{ rfi: RfiItem }> {
+    return request<{ rfi: RfiItem }>(`/api/rfis/${id}/resubmit`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   },
 };

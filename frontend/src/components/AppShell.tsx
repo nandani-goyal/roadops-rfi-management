@@ -1,0 +1,63 @@
+import { ClipboardList, LogOut } from 'lucide-react';
+import React from 'react';
+import { NavLink } from 'react-router-dom';
+import { UserRole } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+
+interface NavItem {
+  label: string;
+  to: string;
+}
+
+const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
+  contractor: [{ label: 'RFI Log', to: '/contractor/rfis' }],
+  engineer: [{ label: 'Workspace', to: '/engineer' }],
+  pm: [{ label: 'Workspace', to: '/pm' }],
+  admin: [{ label: 'Workspace', to: '/admin' }],
+};
+
+interface AppShellProps {
+  pageTitle: string;
+  children: React.ReactNode;
+}
+
+export function AppShell({ pageTitle, children }: AppShellProps) {
+  const { user, logout } = useAuth();
+  const navItems = user ? NAV_BY_ROLE[user.role] : [];
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="sidebar-brand">RoadOps RFI</div>
+        <nav className="sidebar-nav">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
+            >
+              <ClipboardList size={15} />
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="shell-main">
+        <header className="topbar">
+          <span className="topbar-title">{pageTitle}</span>
+          <div className="topbar-meta">
+            <span className="role-badge">{user?.role}</span>
+            <span>{user?.name}</span>
+            <button type="button" className="btn btn-ghost-inv" onClick={logout}>
+              <LogOut size={13} />
+              <span>Log out</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="content-area">{children}</main>
+      </div>
+    </div>
+  );
+}

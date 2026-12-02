@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { authRouter } from './routes/auth';
 import { dashboardRouter } from './routes/dashboard';
 import { healthRouter } from './routes/health';
+import { lookupsRouter } from './routes/lookups';
 import { pingRouter } from './routes/ping';
 import { plansRouter } from './routes/plans';
 import { progressRouter } from './routes/progress';
@@ -26,6 +27,7 @@ export function createApp(): Express {
 
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api', lookupsRouter);
   app.use('/api/rfis', rfisRouter);
   app.use('/api/progress', progressRouter);
   app.use('/api/plans', plansRouter);

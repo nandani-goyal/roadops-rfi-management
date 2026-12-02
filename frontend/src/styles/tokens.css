@@ -1,0 +1,38 @@
+:root {
+  /* Core palette */
+  --ink-950: #000814;
+  --navy-900: #001D3D;
+  --blue-700: #003566;
+  --amber-500: #FFC300;
+  --grey-200: #E5E5E5;
+
+  /* Derived surfaces & borders */
+  --surface-white: #FFFFFF;
+  --border-subtle: #C8CDD4;
+  --text-muted: #5B6675;
+  --text-primary: #000814;
+  --text-inverse: #FFFFFF;
+  --header-bg: #F7F8FA;
+  --row-hover: #F4F6F8;
+
+  /* Semantic statuses */
+  --status-approved-bg: #003566;
+  --status-approved-text: #FFFFFF;
+  --status-inspection-accent: #FFC300;
+  --status-inspection-bg: #FFF8DB;
+  --status-inspection-text: #001D3D;
+  --status-rejected-accent: #B3261E;
+  --status-rejected-bg: #FDECEA;
+  --status-rejected-text: #B3261E;
+  --status-draft-bg: #F0F2F5;
+  --status-draft-text: #5B6675;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Layout */
+  --sidebar-width: 208px;
+  --topbar-height: 48px;
+  --radius-sm: 2px;
+}
