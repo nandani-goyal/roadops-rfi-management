@@ -60,6 +60,19 @@ const rejectSchema = z.object({
   remarks: z.string().trim().min(1, 'Remarks are required when rejecting an RFI').max(2000),
 });
 
+const partlyApproveSchema = z.object({
+  version: z.number().int().positive(),
+  approved_ranges: z
+    .array(
+      z.object({
+        start_m: chainageSchema,
+        end_m: chainageSchema,
+      }),
+    )
+    .min(1, 'At least one approved range is required'),
+  remarks: z.string().trim().max(2000).optional(),
+});
+
 const resubmitSchema = z.object({
   version: z.number().int().positive(),
   start_m: chainageSchema.optional(),
@@ -481,17 +494,20 @@ rfisRouter.post(
 
 rfisRouter.post(
   '/:id/partly-approve',
-  validateBody(versionOnlySchema),
+  validateBody(partlyApproveSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { version } = req.body as z.infer<typeof versionOnlySchema>;
+      const { version, approved_ranges, remarks } = req.body as z.infer<
+        typeof partlyApproveSchema
+      >;
       const rfi = await transition(
         parseIdParam(req.params.id),
         'partly_approve',
         req.user!,
         version,
+        { approved_ranges, remarks },
       );
-      res.json({ rfi });
+      res.json({ rfi, revisions: rfi.created_revisions ?? [] });
     } catch (err) {
       next(err);
     }

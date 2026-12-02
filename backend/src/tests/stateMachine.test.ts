@@ -126,21 +126,27 @@ describe('stateMachine transitions, matrix, revisions, locking, and rollback', (
 
         const actor =
           action === 'submit' || action === 'resubmit' ? contractor1 : eng1;
-        const payload = action === 'reject' ? { remarks: 'Failed density' } : {};
+        const payload =
+          action === 'reject'
+            ? { remarks: 'Failed density' }
+            : action === 'partly_approve'
+              ? { approved_ranges: [{ start_m: 18000, end_m: 18050 }], remarks: 'Partial ok' }
+              : {};
         const key = `${status}:${action}`;
 
         if (!VALID_PAIRS.has(key)) {
           await expect(transition(row.id, action, actor, row.version, payload)).rejects.toMatchObject({
             statusCode: 409,
           });
-        } else if (action === 'partly_approve') {
-          await expect(transition(row.id, action, actor, row.version, payload)).rejects.toMatchObject({
-            statusCode: 501,
-            reason: 'implemented in Phase 2',
-          });
         } else {
           const result = await transition(row.id, action, actor, row.version, payload);
           createdRfiIds.push(result.id);
+          if (result.created_revisions) {
+            for (const rev of result.created_revisions) {
+              createdRfiIds.push(rev.id);
+              await db('rfis').where({ id: rev.id }).del();
+            }
+          }
           if (action === 'resubmit') {
             expect(result.status).toBe('Submitted');
             expect(result.revision).toBe(1);
@@ -250,10 +256,12 @@ describe('stateMachine transitions, matrix, revisions, locking, and rollback', (
     const submitted = await transition(draft.id, 'submit', contractor1, 1);
     expect(submitted.version).toBe(2);
 
-    // Stale version 1 on Submitted -> 409
+    // Stale version 1 on Submitted -> 409 naming last actor, action, and HH:MM
     await expect(transition(submitted.id, 'schedule', eng1, 1)).rejects.toMatchObject({
       statusCode: 409,
-      reason: 'RFI was already updated by someone else, refresh and retry',
+      reason: expect.stringMatching(
+        /This RFI was already submitted by Contractor One at \d{2}:\d{2}\. Refresh to see the latest state\./,
+      ),
     });
   });
 

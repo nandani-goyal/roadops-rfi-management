@@ -116,3 +116,69 @@ export function coverageGaps(
 ): Interval[] {
   return subtract(range, approvedIntervals);
 }
+
+export interface PaintedSegment<T extends string = string> {
+  start: number;
+  end: number;
+  status: T;
+}
+
+export interface PrecedenceLayer<T extends string = string> {
+  status: T;
+  intervals: readonly Interval[];
+}
+
+/**
+ * Splits `range` at every interval boundary, labels each elementary segment
+ * with the highest-precedence status covering it (or `defaultStatus`), and
+ * coalesces adjacent segments with identical status.
+ */
+export function paintSegments<T extends string>(
+  range: Interval,
+  layersByPrecedence: readonly PrecedenceLayer<T>[],
+  defaultStatus: T,
+): PaintedSegment<T>[] {
+  assertValidInterval(range, 'range');
+
+  const boundaries = new Set<number>([range.start, range.end]);
+  const normalizedLayers = layersByPrecedence.map((layer) => {
+    const merged = merge(layer.intervals);
+    for (const iv of merged) {
+      if (iv.end <= range.start || iv.start >= range.end) {
+        continue;
+      }
+      boundaries.add(Math.max(range.start, iv.start));
+      boundaries.add(Math.min(range.end, iv.end));
+    }
+    return { status: layer.status, intervals: merged };
+  });
+
+  const sortedPoints = Array.from(boundaries).sort((a, b) => a - b);
+  const result: PaintedSegment<T>[] = [];
+
+  for (let i = 0; i < sortedPoints.length - 1; i += 1) {
+    const segStart = sortedPoints[i];
+    const segEnd = sortedPoints[i + 1];
+    if (segStart >= segEnd) {
+      continue;
+    }
+
+    let status: T = defaultStatus;
+    for (const layer of normalizedLayers) {
+      const covered = layer.intervals.some((iv) => iv.start <= segStart && iv.end >= segEnd);
+      if (covered) {
+        status = layer.status;
+        break;
+      }
+    }
+
+    const prev = result[result.length - 1];
+    if (prev && prev.status === status && prev.end === segStart) {
+      prev.end = segEnd;
+    } else {
+      result.push({ start: segStart, end: segEnd, status });
+    }
+  }
+
+  return result;
+}

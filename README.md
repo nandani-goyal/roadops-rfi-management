@@ -67,6 +67,7 @@ All seeded demo accounts use password `Password@123`:
 - `layers`: Ordered construction layers (`Embankment` .. `BC`, `sequence` 1..6).
 - `layer_wait_rules`: Configurable per-layer curing/wait time in hours (`GSB` = 24h, `DBM` = 72h, others 0h).
 - `rfis`: Inspection requests with `rfi_no` (e.g. `PKG1/GSB/0042`), `revision`, `start_m < end_m`, `status` enum, optimistic locking `version`, `parent_rfi_id`, and lifecycle timestamps.
+- `rfi_approved_ranges`: Single source of truth for approved chainage intervals (`rfi_id`, `package_id`, `layer_id`, `start_m`, `end_m`, `approved_at`, `revoked_at`). Both `approve` and `partly-approve` write here; `getApprovedCoverage` / `kmDone` and the layer/overlap rules query this table rather than scanning RFI statuses.
 - `monthly_plan`: Monthly planned kilometres per package and layer (`UNIQUE(package_id, layer_id, month)`).
 - `audit_log`: Append-only change log protected by a PostgreSQL `BEFORE UPDATE OR DELETE` trigger.
 
@@ -79,7 +80,25 @@ All seeded demo accounts use password `Password@123`:
 - **Validator pipeline**: `runSubmitValidators(ctx)` in `backend/src/services/validation/index.ts` executes an ordered array (`submitValidators`: bounds → layer prerequisite → overlap). Add future rules (e.g. curing time, minimum length) by appending a `(ctx) => Promise<void>` function that throws `DomainError`.
 - **Validation timing & overlap blocking**: Validators run on RFI submission; `Draft` and `Rejected` RFIs do not block overlaps (`Submitted`, `Scheduled`, `Inspected`, `Partly approved`, and `Approved` do).
 - **RFI numbering**: `nextRfiNo(trx, packageId, layerId)` atomically increments `rfi_counters` inside a transaction to produce `<PKG>/<LAYER>/<0001>` (e.g. `PKG1/GSB/0042`), and `displayNo(rfiNo, revision)` formats revisions as `PKG1/GSB/0042/R2`.
-- **Optimistic locking & access control**: All RFI edits/transitions require `version` and update with `WHERE id = ? AND version = ?` (returning `409` on mismatch). Contractors only access their own package's RFIs; engineers only access packages assigned in `engineer_packages`; `inspect`, `approve`, and `reject` require the engineer who scheduled the RFI.
+- **Optimistic locking & access control**: All RFI edits/transitions require `version` and update with `WHERE id = ? AND version = ?`. When a transition fails due to a stale version or an already-moved state, the API returns `409` with a message naming the last actor, action, and UTC time from `audit_log` (e.g., `"This RFI was already approved by Engineer Two at 14:05. Refresh to see the latest state."`). Contractors only access their own package's RFIs; engineers only access packages assigned in `engineer_packages`; `inspect`, `approve`, `reject`, and `partly-approve` require the engineer who scheduled the RFI.
+- **Split RFI revision numbering**: On `POST /api/rfis/:id/partly-approve`, multiple disjoint rejected stretches produce multiple `Draft` revisions numbered sequentially (`R1`, `R2`, ...) in ascending chainage order under the same `rfi_no`, each with `parent_rfi_id` pointing to the partly approved RFI.
+- **Approved coverage as single source of truth**: `rfi_approved_ranges` is the sole authority for approved stretches (`getApprovedCoverage`, `kmDone`), lower-layer prerequisites (`validateLayerRule`), and overlap checks on `Partly approved` RFIs (only approved stretches block; rejected remainders remain free for revision resubmission).
+
+## Partial Approval Flow
+```mermaid
+sequenceDiagram
+    participant E as Assigned Engineer
+    participant API as State Machine (DB Tx)
+    participant DB as Postgres (rfis + rfi_approved_ranges + audit_log)
+    E->>API: POST /api/rfis/:id/partly-approve { version, approved_ranges, remarks }
+    API->>DB: SELECT ... FROM rfis FOR UPDATE
+    API->>API: Merge approved_ranges & subtract from [start_m, end_m)
+    API->>DB: UPDATE rfis SET status='Partly approved', version=version+1
+    API->>DB: INSERT approved stretches into rfi_approved_ranges
+    API->>DB: INSERT Draft revisions (/R1, /R2...) for each rejected stretch
+    API->>DB: INSERT audit_log (rfi.partly_approved & rfi.revision_created)
+    API-->>E: 200 { rfi, revisions }
+```
 
 ## RFI Workflow & State Machine
 ```mermaid

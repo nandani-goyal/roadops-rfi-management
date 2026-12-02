@@ -4,8 +4,11 @@ import helmet from 'helmet';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { authRouter } from './routes/auth';
+import { dashboardRouter } from './routes/dashboard';
 import { healthRouter } from './routes/health';
 import { pingRouter } from './routes/ping';
+import { plansRouter } from './routes/plans';
+import { progressRouter } from './routes/progress';
 import { rfisRouter } from './routes/rfis';
 
 export function createApp(): Express {
@@ -24,6 +27,9 @@ export function createApp(): Express {
   app.use('/api', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/rfis', rfisRouter);
+  app.use('/api/progress', progressRouter);
+  app.use('/api/plans', plansRouter);
+  app.use('/api/dashboard', dashboardRouter);
   app.use('/api', pingRouter);
 
   app.use(notFoundHandler);

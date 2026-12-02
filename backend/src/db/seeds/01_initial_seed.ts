@@ -383,4 +383,15 @@ export async function seed(knex: Knex): Promise<void> {
     ON CONFLICT (package_id, layer_id)
     DO UPDATE SET last_seq = GREATEST(rfi_counters.last_seq, EXCLUDED.last_seq);
   `);
+
+  // 9. Ensure seeded Approved RFIs exist in rfi_approved_ranges (idempotent)
+  await knex.raw(`
+    INSERT INTO rfi_approved_ranges (rfi_id, package_id, layer_id, start_m, end_m, approved_at)
+    SELECT id, package_id, layer_id, start_m, end_m, COALESCE(decided_at, created_at)
+    FROM rfis
+    WHERE status = 'Approved'
+      AND NOT EXISTS (
+        SELECT 1 FROM rfi_approved_ranges ar WHERE ar.rfi_id = rfis.id
+      );
+  `);
 }

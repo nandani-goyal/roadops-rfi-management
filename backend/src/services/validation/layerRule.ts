@@ -4,6 +4,7 @@ import { formatChainage } from '../../lib/chainage';
 import { DomainError } from '../../lib/errors';
 import { coverageGaps } from '../../lib/intervals';
 import { displayNo } from '../../lib/rfiNumber';
+import { getApprovedCoverage } from '../coverage';
 
 export interface ValidationContext {
   packageId: number;
@@ -14,11 +15,10 @@ export interface ValidationContext {
   trx?: Knex.Transaction;
 }
 
-const BLOCKING_OVERLAP_STATUSES = [
+const FULL_RANGE_BLOCKING_STATUSES = [
   'Submitted',
   'Scheduled',
   'Inspected',
-  'Partly approved',
   'Approved',
 ] as const;
 
@@ -81,8 +81,8 @@ export async function validateBounds(ctx: ValidationContext): Promise<void> {
 }
 
 /**
- * Ensures the layer directly below (by layers.sequence) is Approved across
- * the entire requested range in the same package.
+ * Ensures the layer directly below (by layers.sequence) has approved coverage
+ * across the entire requested range in the same package (via rfi_approved_ranges).
  */
 export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
   const exec = getExecutor(ctx);
@@ -104,17 +104,7 @@ export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
     return;
   }
 
-  const approvedRows = await exec('rfis')
-    .where({
-      package_id: ctx.packageId,
-      layer_id: lowerLayer.id,
-      status: 'Approved',
-    })
-    .andWhere('start_m', '<', ctx.endM)
-    .andWhere('end_m', '>', ctx.startM)
-    .select<Array<{ start_m: number; end_m: number }>>('start_m', 'end_m');
-
-  const approvedIntervals = approvedRows.map((r) => ({ start: r.start_m, end: r.end_m }));
+  const approvedIntervals = await getApprovedCoverage(exec, ctx.packageId, lowerLayer.id);
   const gaps = coverageGaps({ start: ctx.startM, end: ctx.endM }, approvedIntervals);
 
   if (gaps.length > 0) {
@@ -134,41 +124,80 @@ export async function validateLayerRule(ctx: ValidationContext): Promise<void> {
 
 /**
  * Rejects if the requested range overlaps any active/approved RFI in the same
- * package and layer. Draft and Rejected RFIs do not block.
+ * package and layer. 'Partly approved' RFIs block only their approved ranges
+ * from rfi_approved_ranges (not their rejected remainder). Draft and Rejected
+ * RFIs do not block.
  */
 export async function validateOverlapRule(ctx: ValidationContext): Promise<void> {
   const exec = getExecutor(ctx);
 
-  const query = exec('rfis')
+  const fullConflictQuery = exec('rfis')
     .where({
       package_id: ctx.packageId,
       layer_id: ctx.layerId,
     })
-    .whereIn('status', [...BLOCKING_OVERLAP_STATUSES])
+    .whereIn('status', [...FULL_RANGE_BLOCKING_STATUSES])
     .andWhere('start_m', '<', ctx.endM)
     .andWhere('end_m', '>', ctx.startM);
 
   if (ctx.excludeRfiNo) {
-    query.andWhereNot('rfi_no', ctx.excludeRfiNo);
+    fullConflictQuery.andWhereNot('rfi_no', ctx.excludeRfiNo);
   }
 
-  const conflict = await query.first<{
+  const fullConflict = await fullConflictQuery.first<{
     rfi_no: string;
     revision: number;
     start_m: number;
     end_m: number;
   }>('rfi_no', 'revision', 'start_m', 'end_m');
 
-  if (conflict) {
-    const disp = displayNo(conflict.rfi_no, conflict.revision);
-    const range = `${formatChainage(conflict.start_m)} to ${formatChainage(conflict.end_m)}`;
+  if (fullConflict) {
+    const disp = displayNo(fullConflict.rfi_no, fullConflict.revision);
+    const range = `${formatChainage(fullConflict.start_m)} to ${formatChainage(fullConflict.end_m)}`;
     throw new DomainError(
       'Overlapping RFI',
       `Overlaps existing RFI ${disp} (${range})`,
       {
         conflictingRfi: disp,
-        start_m: conflict.start_m,
-        end_m: conflict.end_m,
+        start_m: fullConflict.start_m,
+        end_m: fullConflict.end_m,
+      },
+    );
+  }
+
+  // For 'Partly approved' RFIs, only active approved ranges block
+  const partialConflictQuery = exec('rfi_approved_ranges as ar')
+    .join('rfis', 'ar.rfi_id', 'rfis.id')
+    .where({
+      'ar.package_id': ctx.packageId,
+      'ar.layer_id': ctx.layerId,
+      'rfis.status': 'Partly approved',
+    })
+    .whereNull('ar.revoked_at')
+    .andWhere('ar.start_m', '<', ctx.endM)
+    .andWhere('ar.end_m', '>', ctx.startM);
+
+  if (ctx.excludeRfiNo) {
+    partialConflictQuery.andWhereNot('rfis.rfi_no', ctx.excludeRfiNo);
+  }
+
+  const partialConflict = await partialConflictQuery.first<{
+    rfi_no: string;
+    revision: number;
+    start_m: number;
+    end_m: number;
+  }>('rfis.rfi_no', 'rfis.revision', 'ar.start_m', 'ar.end_m');
+
+  if (partialConflict) {
+    const disp = displayNo(partialConflict.rfi_no, partialConflict.revision);
+    const range = `${formatChainage(partialConflict.start_m)} to ${formatChainage(partialConflict.end_m)}`;
+    throw new DomainError(
+      'Overlapping RFI',
+      `Overlaps existing RFI ${disp} (${range})`,
+      {
+        conflictingRfi: disp,
+        start_m: partialConflict.start_m,
+        end_m: partialConflict.end_m,
       },
     );
   }
