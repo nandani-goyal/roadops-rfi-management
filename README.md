@@ -1,106 +1,65 @@
 # RoadOps RFI Management
 
 ## Overview
-RoadOps RFI Management is a Request for Inspection (RFI) workflow and layer-wise progress monitoring system for road construction projects. Each road project is organized into 20 km packages (`0+000` to `20+000`), tracked across construction layers from Embankment up to Bituminous Concrete (BC).
+RoadOps RFI Management is a Request for Inspection (RFI) workflow and layer-wise progress monitoring system for highway construction. Road packages span 20 km (`0+000` to `20+000`) across ordered structural layers (`Embankment` → `Subgrade` → `GSB` → `WMM` → `DBM` → `BC`), enforcing prerequisite layer approvals, overlap checks, partial-approval splitting, and an immutable audit trail.
 
-*(Phase 0 foundation: repository scaffold, PostgreSQL schema and seed data, JWT authentication, role-based access middleware, and minimal login/dashboard shell.)*
+## Why this stack
+- **React + TypeScript + Vite**: Fast, strongly typed SPA with zero-runtime-overhead CSS tokens and reusable engineering tables/SVG strip views.
+- **Node 20 + Express + TypeScript**: Clean middleware pipeline (`helmet`, `cors`, `express-rate-limit`, `zod`) and shared domain helpers.
+- **PostgreSQL 16 + `pg` + Knex**: Relational integrity (`CHECK` constraints, native enums, `FOR UPDATE` row locks, `BEFORE UPDATE OR DELETE` audit trigger) with versioned migrations and idempotent seeds.
+- **Docker Compose**: One-command local startup (`db`, `api`, `web`) with healthcheck-ordered boot and automatic migrations/seeds.
 
-## Tech stack and why
-- **Backend — Node 20 + Express + TypeScript**: Lightweight, strongly typed HTTP API with familiar middleware patterns (`helmet`, `cors`, `express-rate-limit`, `zod`).
-- **Database — PostgreSQL 16 + `pg` + Knex**: Relational integrity (`CHECK` constraints, native `ENUM`s, triggers for append-only audit logs) with versioned migrations and idempotent seeds via Knex.
-- **Auth — JWT + bcrypt**: Stateless bearer tokens carrying user ID and role, backed by bcrypt password hashing.
-- **Frontend — React + TypeScript + Vite + React Router**: Fast dev/build tooling and clean typed SPA routing.
-- **Tests — Vitest (+ Supertest / Testing Library)**: Fast, unified test runner across backend and frontend.
-
-## How to run
-Run the entire stack (PostgreSQL, API with automatic migrations & seeds, and Frontend) with one command:
-
+## Quick Start
 ```bash
 docker compose up --build
 ```
+- **Frontend**: http://localhost:5173
+- **Backend API**: http://localhost:4000/api/health
 
-No manual `.env` file is required; `docker-compose.yml` provides working defaults (see `.env.example` for overriding values).
+### Demo Logins
+All demo accounts use password **`Password@123`**:
 
-- Frontend: http://localhost:5173
-- Backend API health check: http://localhost:4000/api/health
+| Role | Email | Package(s) | Password |
+| --- | --- | --- | --- |
+| `admin` | `admin@demo.com` | All (`PKG1`, `PKG2`) | `Password@123` |
+| `pm` | `pm@demo.com` | All (`PKG1`, `PKG2`) | `Password@123` |
+| `engineer` | `eng1@demo.com` | `PKG1` | `Password@123` |
+| `engineer` | `eng2@demo.com` | `PKG1`, `PKG2` | `Password@123` |
+| `contractor` | `contractor1@demo.com` | `PKG1` | `Password@123` |
+| `contractor` | `contractor2@demo.com` | `PKG2` | `Password@123` |
 
-## Demo logins
-All seeded demo accounts use password `Password@123`:
-
-| Email | Role | Assigned Packages / Notes |
-| --- | --- | --- |
-| `admin@demo.com` | `admin` | System administrator |
-| `pm@demo.com` | `pm` | Project manager |
-| `eng1@demo.com` | `engineer` | `PKG1` |
-| `eng2@demo.com` | `engineer` | `PKG1`, `PKG2` |
-| `contractor1@demo.com` | `contractor` | `PKG1` |
-| `contractor2@demo.com` | `contractor` | `PKG2` |
-
-## Project structure
-```text
-/
-├── backend/
-│   └── src/
-│       ├── config/          # Environment and database/Knex configuration
-│       ├── db/
-│       │   ├── migrations/  # Knex schema migrations & audit_log trigger
-│       │   └── seeds/       # Idempotent demo & test-scenario seed data
-│       ├── lib/             # Shared domain helpers (e.g. chainage parse/format)
-│       ├── middleware/      # JWT auth, role checks, validation, error handler
-│       ├── routes/          # Express route handlers (health, auth, role pings)
-│       └── tests/           # Vitest unit & DB integration tests
-├── frontend/
-│   └── src/
-│       ├── api/             # Centralized HTTP client
-│       ├── auth/            # Auth context & token state
-│       ├── components/      # Shared UI & ProtectedRoute
-│       └── pages/           # Login & role dashboard placeholders
-├── docker-compose.yml
-├── .env.example
-└── README.md
-```
-
-## Data model
-- `users`: Accounts (`contractor`, `engineer`, `pm`, `admin`), bcrypt hashes, optional contractor company.
-- `packages`: Road packages (`code`, `name`, integer metre bounds `start_m`..`end_m`, `contractor_id`).
-- `engineer_packages`: Many-to-many assignment of engineers to packages.
-- `layers`: Ordered construction layers (`Embankment` .. `BC`, `sequence` 1..6).
-- `layer_wait_rules`: Configurable per-layer curing/wait time in hours (`GSB` = 24h, `DBM` = 72h, others 0h).
-- `rfis`: Inspection requests with `rfi_no` (e.g. `PKG1/GSB/0042`), `revision`, `start_m < end_m`, `status` enum, optimistic locking `version`, `parent_rfi_id`, and lifecycle timestamps.
-- `rfi_approved_ranges`: Single source of truth for approved chainage intervals (`rfi_id`, `package_id`, `layer_id`, `start_m`, `end_m`, `approved_at`, `revoked_at`). Both `approve` and `partly-approve` write here; `getApprovedCoverage` / `kmDone` and the layer/overlap rules query this table rather than scanning RFI statuses.
-- `monthly_plan`: Monthly planned kilometres per package and layer (`UNIQUE(package_id, layer_id, month)`).
-- `audit_log`: Append-only change log protected by a PostgreSQL `BEFORE UPDATE OR DELETE` trigger.
-
-## Assumptions
-- Chainage is stored as integer metres everywhere (e.g., `12+300` = `12300`); floats are never used for chainage.
-- Layer order and wait rules live in database tables (`layers` and `layer_wait_rules`) and are never hard-coded in application logic.
-- Progress will be derived from approved RFIs only.
-- Package spans are `0` to `20000` metres (`0+000` to `20+000`), and RFI intervals satisfy `start_m < end_m`.
-- **Half-open intervals**: Chainage spans are represented as `[start_m, end_m)` in integer metres (`backend/src/lib/intervals.ts`). Adjacent intervals (`a.end === b.start`) do not overlap.
-- **Validator pipeline**: `runSubmitValidators(ctx)` in `backend/src/services/validation/index.ts` executes an ordered array (`submitValidators`: bounds → layer prerequisite → overlap). Add future rules (e.g. curing time, minimum length) by appending a `(ctx) => Promise<void>` function that throws `DomainError`.
-- **Validation timing & overlap blocking**: Validators run on RFI submission; `Draft` and `Rejected` RFIs do not block overlaps (`Submitted`, `Scheduled`, `Inspected`, `Partly approved`, and `Approved` do).
-- **RFI numbering**: `nextRfiNo(trx, packageId, layerId)` atomically increments `rfi_counters` inside a transaction to produce `<PKG>/<LAYER>/<0001>` (e.g. `PKG1/GSB/0042`), and `displayNo(rfiNo, revision)` formats revisions as `PKG1/GSB/0042/R2`.
-- **Optimistic locking & access control**: All RFI edits/transitions require `version` and update with `WHERE id = ? AND version = ?`. When a transition fails due to a stale version or an already-moved state, the API returns `409` with a message naming the last actor, action, and UTC time from `audit_log` (e.g., `"This RFI was already approved by Engineer Two at 14:05. Refresh to see the latest state."`). Contractors only access their own package's RFIs; engineers only access packages assigned in `engineer_packages`; `inspect`, `approve`, `reject`, and `partly-approve` require the engineer who scheduled the RFI.
-- **Split RFI revision numbering**: On `POST /api/rfis/:id/partly-approve`, multiple disjoint rejected stretches produce multiple `Draft` revisions numbered sequentially (`R1`, `R2`, ...) in ascending chainage order under the same `rfi_no`, each with `parent_rfi_id` pointing to the partly approved RFI.
-- **Approved coverage as single source of truth**: `rfi_approved_ranges` is the sole authority for approved stretches (`getApprovedCoverage`, `kmDone`), lower-layer prerequisites (`validateLayerRule`), and overlap checks on `Partly approved` RFIs (only approved stretches block; rejected remainders remain free for revision resubmission).
-
-## Partial Approval Flow
+## Architecture
 ```mermaid
-sequenceDiagram
-    participant E as Assigned Engineer
-    participant API as State Machine (DB Tx)
-    participant DB as Postgres (rfis + rfi_approved_ranges + audit_log)
-    E->>API: POST /api/rfis/:id/partly-approve { version, approved_ranges, remarks }
-    API->>DB: SELECT ... FROM rfis FOR UPDATE
-    API->>API: Merge approved_ranges & subtract from [start_m, end_m)
-    API->>DB: UPDATE rfis SET status='Partly approved', version=version+1
-    API->>DB: INSERT approved stretches into rfi_approved_ranges
-    API->>DB: INSERT Draft revisions (/R1, /R2...) for each rejected stretch
-    API->>DB: INSERT audit_log (rfi.partly_approved & rfi.revision_created)
-    API-->>E: 200 { rfi, revisions }
+flowchart LR
+    Web["Web SPA (React + Vite :5173)"] -->|JWT + JSON| API["Express API (:4000)"]
+    API --> SM["State Machine (transition + FOR UPDATE)"]
+    API --> VAL["Validators Pipeline (bounds, layer, overlap)"]
+    API --> COV["Coverage & Intervals (getApprovedCoverage, paintSegments)"]
+    API --> AUD["Audit Service (writeAuditLog)"]
+    SM --> DB[("PostgreSQL 16 (:5432)")]
+    VAL --> DB
+    COV --> DB
+    AUD --> DB
 ```
 
-## RFI Workflow & State Machine
+## Data Model
+```mermaid
+erDiagram
+    users ||--o{ packages : "contractor_id"
+    users ||--o{ rfis : "contractor_id / engineer_id"
+    packages ||--o{ rfis : "package_id"
+    layers ||--o{ rfis : "layer_id"
+    layers ||--|| layer_wait_rules : "layer_id"
+    packages ||--o{ rfi_counters : "package_id"
+    layers ||--o{ rfi_counters : "layer_id"
+    rfis ||--o{ rfi_approved_ranges : "rfi_id"
+    rfis ||--o{ rfis : "parent_rfi_id"
+    packages ||--o{ monthly_plan : "package_id"
+    layers ||--o{ monthly_plan : "layer_id"
+    users ||--o{ audit_log : "actor_id"
+```
+
+## State Machine & Roles
 ```mermaid
 stateDiagram-v2
     [*] --> Draft : POST /api/rfis
@@ -109,52 +68,73 @@ stateDiagram-v2
     Scheduled --> Inspected : inspect (scheduling engineer)
     Inspected --> Approved : approve (scheduling engineer)
     Inspected --> Rejected : reject + remarks (scheduling engineer)
-    Inspected --> PartlyApproved : partly-approve (501 Phase 2)
-    Rejected --> Submitted : resubmit -> new revision /R1, /R2 (contractor + validators)
+    Inspected --> PartlyApproved : partly-approve (scheduling engineer)
+    Rejected --> Submitted : resubmit -> /R1, /R2 (contractor + validators)
+    PartlyApproved --> Draft : auto-creates /R1, /R2 for rejected stretches
 ```
 
-### Roles per Transition
-| From | Action | To | Allowed Role & Ownership | Notes |
-| --- | --- | --- | --- | --- |
-| `Draft` | `submit` | `Submitted` | Package owner `contractor` | Runs `runSubmitValidators` |
-| `Submitted` | `schedule` | `Scheduled` | `engineer` in `engineer_packages` | Sets `engineer_id` and `scheduled_at` |
-| `Scheduled` | `inspect` | `Inspected` | Assigned `rfi.engineer_id` | Sets `inspected_at` |
-| `Inspected` | `approve` | `Approved` | Assigned `rfi.engineer_id` | Sets `decided_at` |
-| `Inspected` | `reject` | `Rejected` | Assigned `rfi.engineer_id` | Requires `remarks`; sets `decided_at` |
-| `Inspected` | `partly_approve` | `Partly approved` | Assigned `rfi.engineer_id` | Returns `501` (`implemented in Phase 2`) |
-| `Rejected` | `resubmit` | `Submitted` | Package owner `contractor` | Creates new row (`revision + 1`, `parent_rfi_id`) |
+| From | Action | To | Allowed Role & Ownership |
+| --- | --- | --- | --- |
+| `Draft` | `submit` | `Submitted` | Package owner `contractor` |
+| `Submitted` | `schedule` | `Scheduled` | `engineer` in `engineer_packages` |
+| `Scheduled` | `inspect` | `Inspected` | Assigned `rfi.engineer_id` |
+| `Inspected` | `approve` | `Approved` | Assigned `rfi.engineer_id` |
+| `Inspected` | `reject` | `Rejected` | Assigned `rfi.engineer_id` (remarks required) |
+| `Inspected` | `partly_approve` | `Partly approved` | Assigned `rfi.engineer_id` |
+| `Rejected` | `resubmit` | `Submitted` | Package owner `contractor` |
 
-## RFI API Endpoints (JWT required)
-- `POST /api/rfis` — Contractor creates a `Draft` (`start_m`/`end_m` accept integer metres or `"12+300"` strings):
-  ```json
-  { "package_id": 1, "layer_id": 4, "start_m": "10+000", "end_m": "10+500", "description": "WMM stretch" }
-  ```
-- `PUT /api/rfis/:id` — Owner contractor edits a `Draft` (`start_m`, `end_m`, `layer_id`, `description`, optional `version`).
-- `GET /api/rfis?package=PKG1&layer=GSB&status=Approved` — Role-scoped list (`contractor`: own package; `engineer`: assigned packages; `pm`/`admin`: all).
-- `GET /api/rfis/:id` — Role-scoped detail including `version` and `display_no`.
-- `GET /api/rfis/:id/audit` — Chronological `audit_log` entries for an RFI (same view permissions as `GET /api/rfis/:id`).
-- `POST /api/rfis/:id/submit` — `{ "version": 1 }`
-- `POST /api/rfis/:id/schedule` — `{ "version": 2, "scheduled_at": "2026-12-03T09:00:00Z" }`
-- `POST /api/rfis/:id/inspect` — `{ "version": 3, "remarks": "Density check done" }`
-- `POST /api/rfis/:id/approve` — `{ "version": 4, "remarks": "Approved" }`
-- `POST /api/rfis/:id/reject` — `{ "version": 4, "remarks": "Compaction below spec" }`
-- `POST /api/rfis/:id/partly-approve` — `{ "version": 4 }` (returns `501`)
-- `POST /api/rfis/:id/resubmit` — `{ "version": 5, "start_m": "10+000", "end_m": "10+400", "description": "Reworked" }`
+## Key Rules
+- **Half-open integer-metre intervals**: Chainages are stored as non-negative integer metres (`12+300` = `12300`) representing `[start_m, end_m)`. Adjacent intervals (`a.end === b.start`) do not overlap.
+- **Layer rule**: For `layers.sequence > 1`, the directly lower layer (by `sequence`, never hard-coded names) must have active approved coverage in `rfi_approved_ranges` across the entire requested span.
+- **Overlap rule**: `Submitted`, `Scheduled`, `Inspected`, and `Approved` RFIs block their full span; `Partly approved` RFIs block only their active `rfi_approved_ranges`; `Draft` and `Rejected` do not block.
+- **Partial approval & revisions**: Approving sub-ranges writes `rfi_approved_ranges` rows and splits contiguous rejected remainders into sequential `Draft` revisions (`/R1`, `/R2`, ...) under the same `rfi_no`.
+- **Single source of truth for progress**: `kmDone()` and `GET /api/progress/*` derive approved kilometres exclusively from `rfi_approved_ranges` (`approved_at <= asOf` and `revoked_at IS NULL OR > asOf`), counting overlaps once.
+- **Optimistic locking & concurrency**: Transitions lock the row `FOR UPDATE`, verify `version`, and return `409` naming the last actor, action, and UTC time from `audit_log` on conflict.
+- **Immutable audit**: Every create, edit, and transition writes `audit_log` in the same transaction; `trg_audit_log_immutable` blocks `UPDATE` and `DELETE`.
 
-## Audit Trail
-Every RFI creation (`rfi.created`), draft edit (`rfi.updated`), and state transition (`rfi.submitted`, `rfi.scheduled`, `rfi.inspected`, `rfi.approved`, `rfi.rejected`, `rfi.resubmitted`) writes an `audit_log` row inside the **same database transaction**. If a validator or optimistic-lock check fails, the transaction rolls back so neither the RFI nor `audit_log` is modified. The `trg_audit_log_immutable` Postgres trigger blocks all `UPDATE` and `DELETE` operations on `audit_log`.
+## Assumptions
+- Chainage is stored as integer metres everywhere; floats are rejected.
+- Layer order and wait rules live in `layers` and `layer_wait_rules`, never hard-coded.
+- Progress is derived from `rfi_approved_ranges` only.
+- Validators run on RFI submission; `Draft` and `Rejected` RFIs do not block overlaps.
+- `Partly approved` rejected remainders are created as `Draft` revisions and submitted via `POST /api/rfis/:id/submit`.
+- Conflict `409` timestamps are formatted in UTC (`HH:MM`).
 
-## Running tests
-### Backend
-Ensure PostgreSQL is running (e.g., via `docker compose up -d db` or the full stack) so the `audit_log` immutability trigger test can verify against a live database:
-
+## Running Tests & Demo Reset
 ```bash
+# Backend (requires db container running)
 cd backend
 npm test
+npm run build
+
+# Frontend
+cd ../frontend
+npm test
+npm run build
 ```
 
-### Frontend
-```bash
-cd frontend
-npm test
-```
+### Resetting Demo Data
+- **Keep DB running, reset RFIs to seed state**:
+  ```bash
+  cd backend
+  npm run reset-demo
+  ```
+- **Full clean container/volume reset**:
+  ```bash
+  docker compose down -v && docker compose up --build
+  ```
+
+## Demo Script (Panel Scenario)
+1. **Log in as Contractor** (`contractor1@demo.com` / `Password@123`).
+2. **Layer-rule gap check**: Open **New RFI**, select `WMM`, enter `10+000` to `11+000`, click **Submit** → refused with `422` (`GSB not approved on 10+500 to 10+700`).
+3. **Valid submission**: Edit the Draft to `10+000` to `10+500` and click **Submit** → succeeds (`Submitted`).
+4. **Log in as Engineer** (`eng1@demo.com` / `Password@123`).
+5. **Partial approval**: Open the `WMM 10+000 – 10+500` RFI from **My Inspections**, click **Schedule** → **Mark Inspected** → **Partly Approve**, enter `10+000` to `10+300`, and confirm → original becomes `Partly approved` and `/R1` (`10+300 – 10+500`) is created as `Draft`.
+6. **Verify Strip & Progress**: Open **Strip View** (WMM shows `10+000–10+300` Approved, `10+300–10+500` Rejected) and **Progress** (`WMM: 0.30 / 20.00 km`).
+7. **Log in as PM** (`pm@demo.com` / `Password@123`): Inspect **Dashboard** (Planned vs Actual, Stuck stretches >30d and >48h, and `As on` date picker) and **Monthly Plan** (`docs/sample_plan.csv`).
+
+## Extending: Adding a Variant
+- **Curing time**: Add a validator function to `submitValidators` in `backend/src/services/validation/index.ts` that reads `layer_wait_rules.wait_hours` and checks `rfi_approved_ranges.approved_at` of the lower layer against `now()`.
+- **Revoked approval**: Set `rfi_approved_ranges.revoked_at = now()` in a transaction and flag upper-layer RFIs whose `[start_m, end_m)` overlaps the revoked stretch.
+- **Realignment**: Add a chainage-mapping adapter before `intervals.ts` / `runSubmitValidators` to translate old-alignment metres to new-alignment metres.
+- **Minimum length**: Append one `(ctx) => Promise<void>` validator to `submitValidators` checking `ctx.endM - ctx.startM >= minLengthM` and throwing `DomainError`.

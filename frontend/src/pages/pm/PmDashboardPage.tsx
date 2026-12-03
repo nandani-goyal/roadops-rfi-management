@@ -350,7 +350,7 @@ export function PmDashboardPage() {
                   header: 'RFI No',
                   className: 'mono',
                   render: (r) => (
-                    <Link to={`${roleBase}/rfis`} className="mono">
+                    <Link to={`${roleBase}/rfis/${r.id}`} className="mono">
                       {r.display_no}
                     </Link>
                   ),

@@ -140,7 +140,17 @@ describe('Part 4C: PM/Admin dashboard, monthly plan, asOf, and route guards', ()
           days_since_approval: 44,
         },
       ],
-      waiting_inspection: [],
+      waiting_inspection: [
+        {
+          id: 99,
+          display_no: 'PKG1/WMM/0001',
+          package: 'PKG1',
+          layer: 'WMM',
+          range: { start_m: 0, end_m: 2000, start: '0+000', end: '2+000' },
+          hours_waiting: 72,
+          engineer: 'Engineer One',
+        },
+      ],
     });
 
     render(
@@ -158,9 +168,8 @@ describe('Part 4C: PM/Admin dashboard, monthly plan, asOf, and route guards', ()
       expect(screen.getByText('12 days')).toBeInTheDocument();
       expect(screen.getByText('No plan')).toBeInTheDocument();
       expect(screen.getByText('3+500 – 5+000')).toBeInTheDocument();
-      expect(
-        screen.getByText('No RFIs have been waiting for inspection over 48 hours.'),
-      ).toBeInTheDocument();
+      const rfiLink = screen.getByRole('link', { name: 'PKG1/WMM/0001' });
+      expect(rfiLink).toHaveAttribute('href', '/pm/rfis/99');
     });
 
     const dateInput = screen.getByLabelText('As on:');

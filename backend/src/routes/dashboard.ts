@@ -269,6 +269,7 @@ dashboardRouter.get('/stuck', async (req: Request, res: Response, next: NextFunc
             .orderBy('rfis.submitted_at', 'asc')
             .select<
               Array<{
+                id: number;
                 rfi_no: string;
                 revision: number;
                 package_code: string;
@@ -279,6 +280,7 @@ dashboardRouter.get('/stuck', async (req: Request, res: Response, next: NextFunc
                 engineer_name: string | null;
               }>
             >(
+              'rfis.id',
               'rfis.rfi_no',
               'rfis.revision',
               'p.code as package_code',
@@ -294,6 +296,7 @@ dashboardRouter.get('/stuck', async (req: Request, res: Response, next: NextFunc
         ((currentNow.getTime() - new Date(r.submitted_at).getTime()) / MS_PER_HOUR).toFixed(1),
       );
       return {
+        id: r.id,
         display_no: displayNo(r.rfi_no, r.revision),
         package: r.package_code,
         layer: r.layer_name,

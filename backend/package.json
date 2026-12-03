@@ -13,7 +13,8 @@
     "migrate": "knex migrate:latest --knexfile dist/config/knexfile.js",
     "seed": "knex seed:run --knexfile dist/config/knexfile.js",
     "migrate:dev": "tsx node_modules/knex/bin/cli.js migrate:latest --knexfile src/config/knexfile.ts",
-    "seed:dev": "tsx node_modules/knex/bin/cli.js seed:run --knexfile src/config/knexfile.ts"
+    "seed:dev": "tsx node_modules/knex/bin/cli.js seed:run --knexfile src/config/knexfile.ts",
+    "reset-demo": "tsx src/db/resetDemo.ts"
   },
   "dependencies": {
     "@types/multer": "^2.3.0",

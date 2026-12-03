@@ -452,6 +452,7 @@ describe('Phase 3: progress, strip, plans, planned-vs-actual, stuck, and access 
     ]);
 
     expect(stuckRes.body.waiting_inspection).toHaveLength(1);
+    expect(stuckRes.body.waiting_inspection[0].id).toBe(subWait.id);
     expect(stuckRes.body.waiting_inspection[0].display_no).toBe('PKG2/SUB/7204');
 
     // Access control checks: 404 unknown package, 422 bad asOf, 403 unauthorized package
@@ -474,6 +475,16 @@ describe('Phase 3: progress, strip, plans, planned-vs-actual, stuck, and access 
       .get('/api/progress/summary?package=PKG2')
       .set('Authorization', `Bearer ${contractor1Token}`);
     expect(contractorForbidden.status).toBe(403);
+
+    const contractorStripForbidden = await request(app)
+      .get('/api/progress/strip?package=PKG2')
+      .set('Authorization', `Bearer ${contractor1Token}`);
+    expect(contractorStripForbidden.status).toBe(403);
+
+    const contractorSegForbidden = await request(app)
+      .get('/api/progress/segment?package=PKG2&layer=WMM&start_m=0&end_m=1000')
+      .set('Authorization', `Bearer ${contractor1Token}`);
+    expect(contractorSegForbidden.status).toBe(403);
 
     await db('rfis').whereIn('id', [subWait.id, subCover.id, embStuck.id, embExact.id]).del();
     void contractor1Id;

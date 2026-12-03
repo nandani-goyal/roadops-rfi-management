@@ -170,14 +170,26 @@ export function RfiFormPage() {
             }}
           >
             <div className="field">
-              <label htmlFor="rfi-package">Package</label>
-              <input
-                id="rfi-package"
-                className="input"
-                type="text"
-                readOnly
-                value={pkg ? `${pkg.code} — ${pkg.name}` : 'Unassigned'}
-              />
+              <label>Your package</label>
+              <div
+                style={{
+                  padding: '6px 8px',
+                  backgroundColor: 'var(--grey-200)',
+                  borderRadius: 'var(--radius-sm)',
+                  fontSize: 13,
+                }}
+              >
+                {pkg ? (
+                  <>
+                    <span className="mono" style={{ fontWeight: 600 }}>
+                      {pkg.code}
+                    </span>{' '}
+                    — {pkg.name}
+                  </>
+                ) : (
+                  'Unassigned'
+                )}
+              </div>
             </div>
 
             <div className="field">

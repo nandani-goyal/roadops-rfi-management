@@ -415,6 +415,7 @@ export interface StuckLayerItem {
 }
 
 export interface WaitingInspectionItem {
+  id: number;
   display_no: string;
   package: string;
   layer: string;
